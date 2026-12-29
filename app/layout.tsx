@@ -57,6 +57,7 @@ body {
   border: 1px solid rgba(252,165,165,0.5);
   border-radius: 12px; padding: 12px 16px;
   color: #fecaca; font-size: 13px; word-break: break-all;
+  white-space: pre-line;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinner {
@@ -79,7 +80,7 @@ body {
 .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
 .model-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .model-header .label { flex: 1; margin-bottom: 0; }
-.model-error { color: #fca5a5; font-size: 12px; margin-bottom: 6px; }
+.model-error { color: #fca5a5; font-size: 12px; margin-bottom: 6px; white-space: pre-line; }
 .download-link {
   display: block; text-align: center; margin-top: 10px;
   font-size: 13px; color: rgba(255,255,255,0.75);

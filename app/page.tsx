@@ -18,6 +18,21 @@ interface GeneratedImage {
   b64_json?: string;
 }
 
+// Safari 的 "Load failed" / Chrome 的 "Failed to fetch" 都没说原因，这里补上人话诊断
+function describeFetchError(e: unknown, baseUrl: string): string {
+  const msg = String(e);
+  if (/Load failed|Failed to fetch|NetworkError|Network request failed/i.test(msg)) {
+    return (
+      `连不上 API 地址（${baseUrl}）。常见原因：\n` +
+      `① 域名无法解析或已失效 —— 请在浏览器地址栏直接打开 ${baseUrl}/models 看能否访问；\n` +
+      `② 该服务不允许浏览器跨域访问（CORS）—— 换支持 CORS 的地址，或改用服务端代理；\n` +
+      `③ 地址拼写有误（比如少了 /v1）。\n` +
+      `原始错误：${msg}`
+    );
+  }
+  return `请求失败：${msg}`;
+}
+
 export default function Home() {
   const [adminConfig, setAdminConfig] = useState<AdminConfig | null>(null);
   const [configLoaded, setConfigLoaded] = useState(false);
@@ -87,7 +102,7 @@ export default function Home() {
       setModels(ids);
       setModel(ids[0]);
     } catch (e) {
-      setModelError(`请求失败：${String(e)}`);
+      setModelError(describeFetchError(e, activeBaseUrl));
     } finally {
       setFetchingModels(false);
     }
