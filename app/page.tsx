@@ -18,6 +18,7 @@ export default function Home() {
   const [modelError, setModelError] = useState("");
 
   const [prompt, setPrompt] = useState("");
+  const [negPrompt, setNegPrompt] = useState("");
   const [size, setSize] = useState("1024x1024");
   const [n, setN] = useState(1);
   const [steps, setSteps] = useState("");
@@ -26,26 +27,33 @@ export default function Home() {
   const [error, setError] = useState("");
   const [images, setImages] = useState<GeneratedImage[]>([]);
 
+  // 直接从浏览器发出，不过 Next.js 服务端中转
   const fetchModels = useCallback(async () => {
     setFetchingModels(true);
     setModelError("");
     setModels([]);
     setModel("");
     try {
-      const res = await fetch("/api/models", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl, apiKey }),
+      const url = baseUrl.replace(/\/$/, "") + "/models";
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` },
       });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setModelError(data.error ?? "获取模型失败");
-      } else {
-        setModels(data.models);
-        if (data.models.length > 0) setModel(data.models[0]);
+      if (!res.ok) {
+        const text = await res.text();
+        setModelError(`${res.status}: ${text.slice(0, 200)}`);
+        return;
       }
+      const data = await res.json();
+      const list: { id: string }[] = Array.isArray(data) ? data : (data.data ?? []);
+      const ids = list.map((m: { id: string }) => m.id).filter(Boolean);
+      if (ids.length === 0) {
+        setModelError("返回的模型列表为空");
+        return;
+      }
+      setModels(ids);
+      setModel(ids[0]);
     } catch (e) {
-      setModelError(String(e));
+      setModelError(`请求失败：${String(e)}`);
     } finally {
       setFetchingModels(false);
     }
@@ -58,28 +66,44 @@ export default function Home() {
     setError("");
     setImages([]);
     try {
-      const res = await fetch("/api/generate", {
+      const url = baseUrl.replace(/\/$/, "") + "/images/generations";
+      const body: Record<string, unknown> = {
+        model,
+        prompt,
+        n,
+        size,
+      };
+      if (negPrompt.trim()) body.negative_prompt = negPrompt.trim();
+      if (steps) body.steps = Number(steps);
+
+      const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl, apiKey, model, prompt, size, n,
-          steps: steps ? Number(steps) : undefined,
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setError(data.error ?? "生成失败");
-      } else {
-        const imgs: GeneratedImage[] = Array.isArray(data.data) ? data.data : [];
-        setImages(imgs);
-        if (imgs.length === 0) setError("API 返回成功但没有图片数据，请检查响应格式");
+
+      if (!res.ok) {
+        const text = await res.text();
+        setError(`API 错误 ${res.status}: ${text.slice(0, 400)}`);
+        return;
       }
+
+      const data = await res.json();
+      const imgs: GeneratedImage[] = Array.isArray(data.data) ? data.data : [];
+      if (imgs.length === 0) {
+        setError("API 返回成功但没有图片数据，请检查响应格式");
+        return;
+      }
+      setImages(imgs);
     } catch (e) {
-      setError(String(e));
+      setError(`请求失败：${String(e)}`);
     } finally {
       setLoading(false);
     }
-  }, [baseUrl, apiKey, model, prompt, size, n, steps]);
+  }, [baseUrl, apiKey, model, prompt, negPrompt, size, n, steps]);
 
   return (
     <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
@@ -112,10 +136,10 @@ export default function Home() {
               />
             </div>
 
-            {/* 选择模型 */}
+            {/* 模型选择 */}
             <div>
               <div className="model-header">
-                <span className="label">选择模型</span>
+                <label className="label">选择模型</label>
                 <button
                   className="btn-sm"
                   onClick={fetchModels}
@@ -132,7 +156,7 @@ export default function Home() {
               ) : (
                 <input
                   className="field"
-                  placeholder="填 API 地址和 Key 后点「获取模型列表」，或直接手动输入"
+                  placeholder="或直接手动输入模型名"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                 />
@@ -151,11 +175,22 @@ export default function Home() {
               />
             </div>
 
+            {/* 负向提示词 */}
+            <div>
+              <label className="label">负向提示词（选填）</label>
+              <input
+                className="field"
+                placeholder="不希望出现的内容…"
+                value={negPrompt}
+                onChange={(e) => setNegPrompt(e.target.value)}
+              />
+            </div>
+
             {/* 尺寸 / 数量 / Steps */}
             <div className="form-row-3">
               <div>
                 <label className="label" style={{ fontSize: "12px" }}>尺寸</label>
-                <select className="field" style={{ fontSize: "14px", padding: "8px 12px" }} value={size} onChange={(e) => setSize(e.target.value)}>
+                <select className="field" style={{ padding: "10px 12px", fontSize: "13px" }} value={size} onChange={(e) => setSize(e.target.value)}>
                   {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
@@ -163,19 +198,18 @@ export default function Home() {
                 <label className="label" style={{ fontSize: "12px" }}>数量</label>
                 <input
                   className="field"
-                  style={{ fontSize: "14px", padding: "8px 12px" }}
+                  style={{ padding: "10px 12px", fontSize: "13px" }}
                   type="number"
-                  min={1}
-                  max={4}
+                  min={1} max={4}
                   value={n}
                   onChange={(e) => setN(Number(e.target.value))}
                 />
               </div>
               <div>
-                <label className="label" style={{ fontSize: "12px" }}>Steps（选填）</label>
+                <label className="label" style={{ fontSize: "12px" }}>Steps</label>
                 <input
                   className="field"
-                  style={{ fontSize: "14px", padding: "8px 12px" }}
+                  style={{ padding: "10px 12px", fontSize: "13px" }}
                   type="number"
                   min={1}
                   placeholder="默认"
@@ -189,11 +223,7 @@ export default function Home() {
             {error && <div className="error-box">{error}</div>}
 
             {/* 生成按钮 */}
-            <button
-              className="btn-primary"
-              onClick={handleGenerate}
-              disabled={loading}
-            >
+            <button className="btn-primary" onClick={handleGenerate} disabled={loading}>
               {loading ? "生成中…" : "✨ 生成图片"}
             </button>
 
@@ -208,7 +238,7 @@ export default function Home() {
           </div>
         )}
 
-        {/* 结果图片 */}
+        {/* 结果 */}
         {images.length > 0 && (
           <div className="results-list">
             {images.map((img, i) => {
@@ -217,11 +247,7 @@ export default function Home() {
               return (
                 <div key={i} className="result-card">
                   <img src={src} alt={`生成图 ${i + 1}`} className="gen-img" />
-                  <a
-                    href={src}
-                    download={`generated-${i + 1}.png`}
-                    className="download-link"
-                  >
+                  <a href={src} download={`generated-${i + 1}.png`} className="download-link">
                     ↓ 下载图片{images.length > 1 ? ` ${i + 1}` : ""}
                   </a>
                 </div>
