@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+:root {
+  --bg-from: #7c3aed;
+  --bg-to: #ef4444;
+}
+
+body {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #7c3aed 0%, #c026d3 40%, #ef4444 100%);
+  font-family: 'Inter', 'PingFang SC', system-ui, sans-serif;
+}
+
+/* glass card */
+.glass {
+  background: rgba(255,255,255,0.15);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 1.5rem;
+}
+
+/* input / select */
+.field {
+  width: 100%;
+  background: rgba(255,255,255,0.18);
+  border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: #fff;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.field::placeholder { color: rgba(255,255,255,0.55); }
+.field:focus { border-color: rgba(255,255,255,0.7); }
+.field option { background: #6d28d9; color: #fff; }
+
+/* generated image */
+.gen-img {
+  width: 100%;
+  border-radius: 1rem;
+  border: 2px solid rgba(255,255,255,0.3);
+  object-fit: contain;
+  max-height: 70vh;
+}
+
+/* spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  width: 2.5rem; height: 2.5rem;
+  border: 3px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto;
+}
