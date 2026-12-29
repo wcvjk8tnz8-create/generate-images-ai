@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Masthead, Colophon, FolioTitle, WaitPage } from "../_ui/edition";
 
 interface AdminConfig {
   baseUrl: string;
@@ -282,252 +283,153 @@ export default function AdminPage() {
     dailyLimit,
   ]);
 
-  if (stage === "loading") {
-    return (
-      <div className="center-screen">
-        <div className="spinner" />
-      </div>
-    );
-  }
-
-  if (stage === "denied") {
-    return (
-      <div className="center-screen">
-        <div style={{ width: "100%", maxWidth: "380px" }}>
-          <div className="glass-card">
-            <div className="form-row">
-              <h1 className="admin-title" style={{ textAlign: "center" }}>
-                需要管理员权限
-              </h1>
-              <p className="hint">当前账号不是管理员，无法访问后台。</p>
-              <a href="/" className="btn-primary" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>
-                ← 返回首页
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (stage === "error") {
-    return (
-      <div className="center-screen">
-        <div style={{ width: "100%", maxWidth: "420px" }}>
-          <div className="glass-card">
-            <div className="form-row">
-              <div className="error-box">{fatal || "加载失败"}</div>
-              <button
-                className="btn-primary"
-                onClick={() => window.location.reload()}
-              >
-                重试
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (stage === "loading") return <WaitPage text="正在打开编辑部…" />;
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a href="/" className="topbar-link">
-          ← 返回
-        </a>
-        <h1 className="admin-title">后台管理</h1>
-        <span className="topbar-spacer" />
-      </header>
-
-      <main className="page-body">
-        <div style={{ width: "100%", maxWidth: "520px" }}>
-          <div className="glass-card">
-            <div className="form-row">
-              <div className="section-title">API 接入</div>
-
-              <div>
-                <label className="label">API 地址</label>
-                <input
-                  className="field"
-                  placeholder="https://api.openai.com/v1"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="label">API Key</label>
-                <div className="pw-input-wrap">
-                  <input
-                    className="field"
-                    style={{ paddingRight: "64px" }}
-                    type={showKey ? "text" : "password"}
-                    autoComplete="new-password"
-                    placeholder={hasKey ? "已配置；留空沿用原 Key，换址需重填" : "输入此服务的 API Key"}
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="pw-toggle"
-                    onClick={() => setShowKey((v) => !v)}
-                  >
-                    {showKey ? "隐藏" : "显示"}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="label">模型白名单</label>
-                <button
-                  type="button"
-                  className="btn-sm"
-                  onClick={fetchModels}
-                  disabled={fetchingModels}
-                  style={{ marginLeft: "8px" }}
-                >
-                  {fetchingModels ? "获取中…" : "获取模型列表"}
-                </button>
-                {modelError && <p className="model-error">{modelError}</p>}
-                <div className="model-header" style={{ marginTop: 12 }}>
-                  <input className="field" aria-label="手动模型 ID" placeholder="或手动输入模型 ID" value={manualModel} onChange={e => setManualModel(e.target.value)} />
-                  <button type="button" className="btn-sm" disabled={!manualModel.trim()} onClick={() => {
-                    const id = manualModel.trim();
-                    setAvailableModels(prev => [...new Set([...prev, id])]);
-                    setAllowedModels(prev => [...new Set([...prev, id])]);
-                    if (!defaultModel) setDefaultModel(id);
-                    setManualModel("");
-                  }}>添加</button>
-                </div>
-                {availableModels.length > 0 && (
-                  <div className="model-check-list">
-                    {availableModels.map((m) => (
-                      <label key={m} className="model-check-item">
-                        <input
-                          type="checkbox"
-                          checked={allowedModels.includes(m)}
-                          onChange={() => toggleModel(m)}
-                        />
-                        <span>{m}</span>
-                      </label>
-                    ))}
+    <div className="edition">
+      <Masthead section="编辑部">
+        <a className="text-link" href="/">返回创作页 <span aria-hidden="true">↗</span></a>
+      </Masthead>
+      <main>
+        <FolioTitle kicker="03 / COLOPHON" title="编辑部" intro="设置图像生成服务、模型与每日配额，查阅注册用户的使用情况。" />
+        {stage !== "ready" ? (
+          <section className="admin-notice" aria-labelledby="admin-notice-title">
+            <h2 className="section-heading" id="admin-notice-title">{stage === "denied" ? "需要管理员权限" : "无法打开编辑部"}</h2>
+            {stage === "denied" ? <p>当前账号不是管理员，无法访问后台。</p> : (
+              <>
+                <p className="message error" role="alert">{fatal || "加载失败"}</p>
+                <button className="button-sub" type="button" onClick={() => window.location.reload()}>重试</button>
+              </>
+            )}
+          </section>
+        ) : (
+          <div className="admin-manual">
+            <nav className="admin-index" aria-label="后台管理目录">
+              <p className="kicker">管理手册 / 目录</p>
+              <ol>
+                <li><a href="#admin-service"><span>01</span>服务接入</a></li>
+                <li><a href="#admin-models"><span>02</span>模型与配额</a></li>
+                <li><a href="#admin-readers"><span>03</span>读者名册</a></li>
+              </ol>
+            </nav>
+            <div className="admin-content">
+              <section className="admin-section" aria-labelledby="admin-service">
+                <h2 className="section-heading admin-heading" id="admin-service" tabIndex={-1}><span aria-hidden="true">01</span>服务接入</h2>
+                <div className="admin-fields">
+                  <div>
+                    <label className="field-label" htmlFor="admin-url">API 地址</label>
+                    <input className="field admin-code" id="admin-url" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} aria-describedby="admin-url-help" placeholder="https://api.openai.com/v1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+                    <p className="hint" id="admin-url-help">填写服务商提供的 HTTPS 基址，仅使用可信地址。</p>
                   </div>
-                )}
-              </div>
-
-              {allowedModels.length > 0 && (
-                <div>
-                  <label className="label">默认模型</label>
-                  <select
-                    className="field"
-                    value={
-                      allowedModels.includes(defaultModel)
-                        ? defaultModel
-                        : allowedModels[0]
-                    }
-                    onChange={(e) => setDefaultModel(e.target.value)}
-                  >
-                    {allowedModels.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="field-label" htmlFor="admin-key">API Key</label>
+                    <div className="admin-pair">
+                      <input className="field admin-code" id="admin-key" type={showKey ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" spellCheck={false} aria-describedby="admin-key-help" placeholder={hasKey ? "留空沿用原 Key" : "输入此服务的 API Key"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+                      <button className="button-sub" type="button" aria-controls="admin-key" aria-label={showKey ? "隐藏 API Key" : "显示 API Key"} onClick={() => setShowKey((v) => !v)}>{showKey ? "隐藏" : "显示"}</button>
+                    </div>
+                    <p className="hint" id="admin-key-help">{hasKey ? "已配置密钥。同一地址留空沿用原 Key；更换 API 地址必须重新填写。" : "尚未配置密钥。请填写与上方 API 地址对应的 Key。"}</p>
+                  </div>
                 </div>
-              )}
-
-              <hr className="divider" />
-
-              <div className="section-title">用户选项</div>
-
-              <div className="toggle-row">
-                <span className="toggle-label">允许用户自选模型</span>
-                <button
-                  type="button"
-                  aria-label="toggle"
-                  className={"toggle" + (allowModelSelect ? " on" : "")}
-                  onClick={() => setAllowModelSelect((v) => !v)}
-                />
-              </div>
-
-              <div>
-                <label className="label">每日免费次数</label>
-                <input
-                  className="field"
-                  type="number"
-                  min={1}
-                  value={dailyLimit}
-                  onChange={(e) => setDailyLimit(e.target.value)}
-                />
-                <p className="pw-hint">普通用户每天可生成张数，管理员不限次数</p>
-              </div>
-
-              <hr className="divider" />
-
-              {saveError && <div className="error-box">{saveError}</div>}
-              {saved && <div className="success-bar">配置已保存</div>}
-
-              <button
-                className="btn-primary"
-                onClick={handleSave}
-                disabled={saving}
-              >
-                {saving ? "保存中…" : "保存配置"}
-              </button>
+              </section>
+              <section className="admin-section" aria-labelledby="admin-models">
+                <h2 className="section-heading admin-heading" id="admin-models" tabIndex={-1}><span aria-hidden="true">02</span>模型与配额</h2>
+                <div className="admin-fields">
+                  <fieldset className="admin-model-set">
+                    <legend className="field-label">模型白名单</legend>
+                    <p className="hint">勾选创作页可用的模型。可从服务商获取列表，也可手动添加模型 ID。</p>
+                    <button type="button" className="button-sub" onClick={fetchModels} disabled={fetchingModels}>{fetchingModels ? "获取中…" : "获取模型列表"}</button>
+                    {modelError && <p className="message error" role="alert">{modelError}</p>}
+                    <div className="admin-manual-model">
+                      <label className="field-label" htmlFor="admin-model-id">手动添加模型 ID</label>
+                      <div className="admin-pair">
+                        <input className="field admin-code" id="admin-model-id" autoCapitalize="none" spellCheck={false} placeholder="输入完整模型 ID" value={manualModel} onChange={(e) => setManualModel(e.target.value)} />
+                        <button className="button-sub" type="button" disabled={!manualModel.trim()} onClick={() => {
+                          const id = manualModel.trim();
+                          setAvailableModels(prev => [...new Set([...prev, id])]);
+                          setAllowedModels(prev => [...new Set([...prev, id])]);
+                          if (!defaultModel) setDefaultModel(id);
+                          setManualModel("");
+                        }}>添加</button>
+                      </div>
+                    </div>
+                    {availableModels.length > 0 && (
+                      <div className="admin-model-list">
+                        {availableModels.map((m, i) => (
+                          <label className="admin-check" key={m} htmlFor={`admin-choice-${i}`}>
+                            <input type="checkbox" id={`admin-choice-${i}`} checked={allowedModels.includes(m)} onChange={() => toggleModel(m)} />
+                            <span className="admin-code">{m}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </fieldset>
+                  {allowedModels.length > 0 && (
+                    <div>
+                      <label className="field-label" htmlFor="admin-default">默认模型</label>
+                      <select className="field admin-code" id="admin-default" value={allowedModels.includes(defaultModel) ? defaultModel : allowedModels[0]} onChange={(e) => setDefaultModel(e.target.value)}>
+                        {allowedModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <div className="admin-policy">
+                    <div>
+                      <label className="admin-check" htmlFor="admin-selectable">
+                        <input id="admin-selectable" type="checkbox" checked={allowModelSelect} aria-describedby="admin-selectable-help" onChange={(e) => setAllowModelSelect(e.target.checked)} />
+                        <span>允许用户自选模型</span>
+                      </label>
+                      <p className="hint" id="admin-selectable-help">关闭后，统一使用默认模型。</p>
+                    </div>
+                    <div>
+                      <label className="field-label" htmlFor="admin-limit">每日免费次数</label>
+                      <div className="admin-quota">
+                        <input className="field admin-code" id="admin-limit" type="number" min={1} aria-describedby="admin-limit-help" value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} />
+                        <span aria-hidden="true">次 / 人</span>
+                      </div>
+                      <p className="hint" id="admin-limit-help">每位普通用户每日可生成的张数；管理员不限次数。</p>
+                    </div>
+                  </div>
+                  <div className="admin-save">
+                    <button className="button" type="button" onClick={handleSave} disabled={saving}>{saving ? "保存中…" : "保存配置"}</button>
+                    <p className="hint">服务接入、模型与配额一起保存。</p>
+                  </div>
+                  {saveError && <p className="message error" role="alert">{saveError}</p>}
+                  {saved && <p className="message success" role="status">配置已保存</p>}
+                </div>
+              </section>
+              <section className="admin-section" aria-labelledby="admin-readers">
+                <div className="admin-roster-head">
+                  <h2 className="section-heading admin-heading" id="admin-readers" tabIndex={-1}><span aria-hidden="true">03</span>读者名册</h2>
+                  <button className="button-sub" type="button" aria-label="刷新用户列表" onClick={loadUsers}>刷新</button>
+                </div>
+                {usersError && <p className="message error" role="alert">{usersError}</p>}
+                {!usersError && users.length === 0 && <p className="admin-empty">还没有注册用户。</p>}
+                {users.length > 0 && (
+                  <table className="admin-roster">
+                    <caption className="sr-only">注册用户的邮箱、注册时间、角色及今日生成用量</caption>
+                    <colgroup><col /><col className="admin-role-col" /><col className="admin-used-col" /></colgroup>
+                    <thead>
+                      <tr><th scope="col">注册用户</th><th scope="col">角色</th><th scope="col">今日用量</th></tr>
+                    </thead>
+                    <tbody>
+                      {users.map((u) => (
+                        <tr key={u.email}>
+                          <th scope="row">
+                            <span className="admin-email">{u.email}</span>
+                            <span className="hint admin-stamp">注册于 {formatTime(u.createdAt)}</span>
+                          </th>
+                          <td><span className={u.role === "admin" ? "admin-role-mod" : undefined}>{u.role === "admin" ? "管理员" : "普通用户"}</span></td>
+                          <td>{u.role === "admin" ? "不限" : u.todayUsed}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
             </div>
           </div>
-
-          {/* 用户列表 */}
-          <div className="glass-card" style={{ marginTop: "20px" }}>
-            <div className="section-title">用户</div>
-            {usersError && <div className="error-box">{usersError}</div>}
-            {!usersError && users.length === 0 && (
-              <p className="empty-text">还没有注册用户</p>
-            )}
-            {users.length > 0 && (
-              <table className="user-table">
-                <thead>
-                  <tr>
-                    <th>邮箱</th>
-                    <th>角色</th>
-                    <th>今日用量</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.email}>
-                      <td>
-                        {u.email}
-                        <div className="pw-hint">{formatTime(u.createdAt)}</div>
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            "role-chip " +
-                            (u.role === "admin" ? "role-admin" : "role-user")
-                          }
-                        >
-                          {u.role === "admin" ? "管理员" : "普通用户"}
-                        </span>
-                      </td>
-                      <td>{u.role === "admin" ? "不限" : u.todayUsed}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <button
-              type="button"
-              className="btn-sm"
-              style={{ marginTop: "12px" }}
-              onClick={loadUsers}
-            >
-              刷新
-            </button>
-          </div>
-        </div>
+        )}
       </main>
+      <Colophon page="03" />
     </div>
   );
 }
