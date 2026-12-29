@@ -61,7 +61,10 @@ export default function Home() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl, apiKey, model, prompt, size, n, steps: steps ? Number(steps) : undefined }),
+        body: JSON.stringify({
+          baseUrl, apiKey, model, prompt, size, n,
+          steps: steps ? Number(steps) : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || data.error) {
@@ -79,147 +82,147 @@ export default function Home() {
   }, [baseUrl, apiKey, model, prompt, size, n, steps]);
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <div className="w-full max-w-lg">
-        {/* title */}
-        <h1 className="text-3xl font-black text-white text-center mb-6 drop-shadow-lg tracking-tight">
-          AI 图片生成器
-        </h1>
+    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+      <div style={{ width: "100%", maxWidth: "520px" }}>
+        <h1 className="title">AI 图片生成器</h1>
 
-        <div className="glass p-6 flex flex-col gap-5">
+        <div className="glass-card">
+          <div className="form-row">
 
-          {/* API base URL */}
-          <div>
-            <label className="block text-white/90 text-sm font-semibold mb-1.5">API 地址</label>
-            <input
-              className="field"
-              placeholder="https://api.openai.com/v1"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-            />
-          </div>
-
-          {/* API Key */}
-          <div>
-            <label className="block text-white/90 text-sm font-semibold mb-1.5">API Key</label>
-            <input
-              className="field"
-              type="password"
-              placeholder="sk-..."
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-            />
-          </div>
-
-          {/* fetch models */}
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <label className="text-white/90 text-sm font-semibold flex-1">选择模型</label>
-              <button
-                onClick={fetchModels}
-                disabled={fetchingModels || !baseUrl || !apiKey}
-                className="text-xs bg-white/20 hover:bg-white/30 disabled:opacity-40 text-white px-3 py-1 rounded-lg transition font-medium"
-              >
-                {fetchingModels ? "获取中…" : "获取模型列表"}
-              </button>
-            </div>
-            {modelError && <p className="text-red-200 text-xs mb-1">{modelError}</p>}
-            {models.length > 0 ? (
-              <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
-                {models.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            ) : (
+            {/* API 地址 */}
+            <div>
+              <label className="label">API 地址</label>
               <input
                 className="field"
-                placeholder="填 API 地址和 Key 后点「获取模型列表」，或直接手动输入模型名"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
+                placeholder="https://api.openai.com/v1"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
               />
-            )}
-          </div>
-
-          {/* prompt */}
-          <div>
-            <label className="block text-white/90 text-sm font-semibold mb-1.5">提示词</label>
-            <textarea
-              className="field resize-none h-24"
-              placeholder="描述你想生成的图片内容…"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-            />
-          </div>
-
-          {/* size + n + steps */}
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-white/90 text-xs font-semibold mb-1">尺寸</label>
-              <select className="field text-sm py-2" value={size} onChange={(e) => setSize(e.target.value)}>
-                {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
             </div>
+
+            {/* API Key */}
             <div>
-              <label className="block text-white/90 text-xs font-semibold mb-1">数量</label>
+              <label className="label">API Key</label>
               <input
-                className="field text-sm py-2"
-                type="number"
-                min={1} max={4}
-                value={n}
-                onChange={(e) => setN(Number(e.target.value))}
+                className="field"
+                type="password"
+                placeholder="sk-..."
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
               />
             </div>
+
+            {/* 选择模型 */}
             <div>
-              <label className="block text-white/90 text-xs font-semibold mb-1">Steps（选填）</label>
-              <input
-                className="field text-sm py-2"
-                type="number"
-                min={1}
-                placeholder="默认"
-                value={steps}
-                onChange={(e) => setSteps(e.target.value)}
+              <div className="model-header">
+                <span className="label">选择模型</span>
+                <button
+                  className="btn-sm"
+                  onClick={fetchModels}
+                  disabled={fetchingModels || !baseUrl || !apiKey}
+                >
+                  {fetchingModels ? "获取中…" : "获取模型列表"}
+                </button>
+              </div>
+              {modelError && <p className="model-error">{modelError}</p>}
+              {models.length > 0 ? (
+                <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
+                  {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              ) : (
+                <input
+                  className="field"
+                  placeholder="填 API 地址和 Key 后点「获取模型列表」，或直接手动输入"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                />
+              )}
+            </div>
+
+            {/* 提示词 */}
+            <div>
+              <label className="label">提示词</label>
+              <textarea
+                className="field"
+                style={{ resize: "none", height: "96px" }}
+                placeholder="描述你想生成的图片内容…"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
               />
             </div>
-          </div>
 
-          {/* error */}
-          {error && (
-            <div className="bg-red-500/30 border border-red-300/50 rounded-xl px-4 py-3 text-red-100 text-sm break-all">
-              {error}
+            {/* 尺寸 / 数量 / Steps */}
+            <div className="form-row-3">
+              <div>
+                <label className="label" style={{ fontSize: "12px" }}>尺寸</label>
+                <select className="field" style={{ fontSize: "14px", padding: "8px 12px" }} value={size} onChange={(e) => setSize(e.target.value)}>
+                  {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label" style={{ fontSize: "12px" }}>数量</label>
+                <input
+                  className="field"
+                  style={{ fontSize: "14px", padding: "8px 12px" }}
+                  type="number"
+                  min={1}
+                  max={4}
+                  value={n}
+                  onChange={(e) => setN(Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="label" style={{ fontSize: "12px" }}>Steps（选填）</label>
+                <input
+                  className="field"
+                  style={{ fontSize: "14px", padding: "8px 12px" }}
+                  type="number"
+                  min={1}
+                  placeholder="默认"
+                  value={steps}
+                  onChange={(e) => setSteps(e.target.value)}
+                />
+              </div>
             </div>
-          )}
 
-          {/* generate button */}
-          <button
-            onClick={handleGenerate}
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-lg py-3 rounded-xl transition-all shadow-lg"
-          >
-            {loading ? "生成中…" : "✨ 生成图片"}
-          </button>
+            {/* 错误提示 */}
+            {error && <div className="error-box">{error}</div>}
+
+            {/* 生成按钮 */}
+            <button
+              className="btn-primary"
+              onClick={handleGenerate}
+              disabled={loading}
+            >
+              {loading ? "生成中…" : "✨ 生成图片"}
+            </button>
+
+          </div>
         </div>
 
-        {/* loading */}
+        {/* 加载中 */}
         {loading && (
-          <div className="glass mt-6 p-8 flex flex-col items-center gap-3">
+          <div className="loading-card">
             <div className="spinner" />
-            <p className="text-white/80 text-sm">正在生成，请稍候…</p>
+            <p className="loading-text">正在生成，请稍候…</p>
           </div>
         )}
 
-        {/* results */}
+        {/* 结果图片 */}
         {images.length > 0 && (
-          <div className="mt-6 flex flex-col gap-4">
+          <div className="results-list">
             {images.map((img, i) => {
               const src = img.url ?? (img.b64_json ? `data:image/png;base64,${img.b64_json}` : null);
               if (!src) return null;
               return (
-                <div key={i} className="glass p-3">
+                <div key={i} className="result-card">
                   <img src={src} alt={`生成图 ${i + 1}`} className="gen-img" />
                   <a
                     href={src}
                     download={`generated-${i + 1}.png`}
-                    className="mt-3 block text-center text-sm text-white/80 hover:text-white underline"
+                    className="download-link"
                   >
-                    ↓ 下载图片 {images.length > 1 ? i + 1 : ""}
+                    ↓ 下载图片{images.length > 1 ? ` ${i + 1}` : ""}
                   </a>
                 </div>
               );
