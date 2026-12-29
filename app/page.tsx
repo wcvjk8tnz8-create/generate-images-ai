@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Studio } from './_ui/studio';
 import { WaitPage, Masthead, Colophon } from './_ui/edition';
 
-const SIZES = ["512x512", "768x768", "1024x1024", "1024x1792", "1792x1024"];
+import type { HistoryRecord, HistoryReceipt } from '@/lib/history-types';
+
+const SIZES = ["512x512", "768x768", "1024x1024", "1024x1792", "1792x1024", "1024x1536", "1536x1024"];
 
 interface Quota {
   used: number;
@@ -60,6 +62,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [caption, setCaption] = useState("");
+  const [archiveNote, setArchiveNote] = useState("");
+  const [reuseNote, setReuseNote] = useState("");
   const [images, setImages] = useState<GeneratedImage[]>([]);
 
   // 登录态校验 + 拉取公开配置
@@ -89,7 +93,6 @@ export default function Home() {
 
         if (!alive) return;
         setMe(meData as Me);
-        setStage("ready");
 
         const cfgRes = await fetch("/api/config", { cache: "no-store" });
         const cfgData: (Partial<PublicConfig> & { error?: string }) =
@@ -98,6 +101,7 @@ export default function Home() {
         if (!alive) return;
 
         if (!cfgRes.ok) {
+          setStage("ready");
           setConfigError(cfgData.error || `加载配置失败（HTTP ${cfgRes.status}）`);
           setConfig({
             configured: false,
@@ -120,7 +124,28 @@ export default function Home() {
             typeof cfgData.defaultModel === "string" ? cfgData.defaultModel : "",
         };
         setConfig(cfg);
-        setModel(cfg.defaultModel || cfg.allowedModels[0] || "");
+        const currentModel = cfg.defaultModel || cfg.allowedModels[0] || "";
+        setModel(currentModel);
+        // A reuse link carries only an opaque ID, never the prompt or image bytes.
+        const reuse = new URLSearchParams(window.location.search).get('reuse');
+        if (reuse) {
+          try {
+            if (!/^\d{13}-[a-f0-9]{32}$/.test(reuse)) throw new Error('invalid id');
+            const resp = await fetch(`/api/history/${encodeURIComponent(reuse)}`, {cache:'no-store'});
+            if (!alive) return;
+            if (resp.status === 401) { window.location.replace('/login'); return; }
+            if (!resp.ok) throw new Error('unavailable');
+            const {record:r} = await resp.json() as {record:HistoryRecord};
+            if (!alive) return;
+            setPrompt(r.prompt); setNegPrompt(r.negativePrompt); setN(1);
+            if (SIZES.includes(r.size)) setSize(r.size);
+            setSteps(r.steps === null ? '' : String(r.steps));
+            const keepModel = cfg.allowModelSelect && cfg.allowedModels.includes(r.model);
+            if (keepModel) setModel(r.model);
+            setReuseNote(`已带回旧稿，尚未生成，不消耗额度。${!keepModel && currentModel !== r.model ? '原模型不在当前可选范围，已使用当前默认模型。' : ''}`);
+          } catch { if (alive) setReuseNote('无法读取这条旧稿。你仍可重新填写，或从「我的图册」选择其他记录。'); }
+        }
+        if (alive) setStage('ready');
       } catch (e) {
         if (alive) {
           setFatal(describeFetchError(e));
@@ -171,6 +196,7 @@ export default function Home() {
 
       const data: {
         images?: GeneratedImage[];
+        history?: HistoryReceipt;
         quota?: Quota;
         error?: string;
       } = await res.json().catch(() => ({}));
@@ -190,6 +216,10 @@ export default function Home() {
       }
 
       setCaption(prompt.trim());
+      setArchiveNote(data.history?.status === 'saved' ? '本次已收录到你的图册。' :
+        data.history?.status === 'partial' ? '稿笺已收录，部分图片没有留存预览。建议现在下载原图。' :
+        '本次出图成功，但图册保存未确认。请现在下载原图，不必重新生成。');
+      setReuseNote('');
       setImages(imgs);
       if (data.quota) {
         setMe((prev) => (prev ? { ...prev, quota: data.quota as Quota } : prev));
@@ -207,5 +237,5 @@ export default function Home() {
     configured={Boolean(config?.configured)} pendingConfig={!config} configError={configError} allowed={config?.allowedModels ?? []} canSelect={Boolean(config?.allowModelSelect && config.allowedModels.length)}
     model={model} setModel={setModel} prompt={prompt} setPrompt={setPrompt} negative={negPrompt} setNegative={setNegPrompt}
     sizes={SIZES} size={size} setSize={setSize} n={n} setN={setN} steps={steps} setSteps={setSteps}
-    busy={loading} error={error} images={images} caption={caption} generate={handleGenerate} logout={handleLogout} />;
+    busy={loading} error={error} images={images} caption={caption} archiveNote={archiveNote} reuseNote={reuseNote} generate={handleGenerate} logout={handleLogout} />;
 }

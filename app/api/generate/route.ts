@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getConfig, quotaKey, QUOTA_TTL_SECONDS } from "@/lib/config";
 import { redis, describeError } from "@/lib/redis";
 import { RESERVE, RELEASE } from "@/lib/limits";
+import { saveHistory } from "@/lib/history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,8 +73,9 @@ export async function POST(req: NextRequest) {
     } catch {
       return fail(controller.signal.aborted ? "生图服务超时，请稍后再试" : "无法从生图服务获取结果，请检查后台配置", controller.signal.aborted ? 504 : 502);
     }
-    reserved = null; // success: keep this reservation as today's usage
-    return NextResponse.json({images, quota: {used, limit: isAdmin ? null : limit, remaining: isAdmin ? null : Math.max(0, limit-used), unlimited: isAdmin}});
+    reserved = null; // successful images stay billable even if the optional album is unavailable
+    const history = await saveHistory(user.email, {prompt, negativePrompt:negative, model, size, steps, images});
+    return NextResponse.json({images, history, quota: {used, limit: isAdmin ? null : limit, remaining: isAdmin ? null : Math.max(0, limit-used), unlimited: isAdmin}});
   } catch (e) {
     return fail(describeError(e), 500);
   } finally {

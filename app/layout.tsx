@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { pressStyle } from './_ui/press-style';
 import { spreadStyle } from './_ui/spread-style';
 import { adminStyle } from './_ui/admin-style';
+import { historyStyle } from './_ui/history-style';
 
 export const metadata: Metadata = {
   title: '纸上显影 · AI 图像手记',
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 // Keep the project's server-rendered stylesheet: no remote fonts, CSS runtime or client flash.
-const css = [pressStyle, spreadStyle, adminStyle].join('\n');
+const css = [pressStyle, spreadStyle, adminStyle, historyStyle].join('\n');
 export default function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
   return <html lang="zh-CN"><head><style dangerouslySetInnerHTML={{__html:css}} /></head><body>{children}</body></html>;
 }
