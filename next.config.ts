@@ -1,8 +1,6 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  images: {
-    remotePatterns: [{ protocol: "https", hostname: "**" }],
-  },
-};
+import type { NextConfig } from "next";
+
+// Results use ordinary <img> elements; no arbitrary-host server-side image proxy.
+const nextConfig: NextConfig = {};
 
 export default nextConfig;

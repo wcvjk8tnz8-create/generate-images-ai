@@ -1,13 +1,25 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const SIZES = ["512x512", "768x768", "1024x1024", "1024x1792", "1792x1024"];
-const CONFIG_KEY = "ai_gen_admin_config";
 
-interface AdminConfig {
-  baseUrl: string;
-  apiKey: string;
+interface Quota {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  unlimited?: boolean;
+}
+
+interface Me {
+  email: string;
+  role: "admin" | "user";
+  isAdmin: boolean;
+  quota: Quota;
+}
+
+interface PublicConfig {
+  configured: boolean;
   allowedModels: string[];
   allowModelSelect: boolean;
   defaultModel: string;
@@ -18,33 +30,24 @@ interface GeneratedImage {
   b64_json?: string;
 }
 
-// Safari 的 "Load failed" / Chrome 的 "Failed to fetch" 都没说原因，这里补上人话诊断
-function describeFetchError(e: unknown, baseUrl: string): string {
+// 同源请求正常不会出现 Load failed，但网络断开时代码层面仍然是 Safari 的 "Load failed"
+function describeFetchError(e: unknown): string {
   const msg = String(e);
   if (/Load failed|Failed to fetch|NetworkError|Network request failed/i.test(msg)) {
-    return (
-      `连不上 API 地址（${baseUrl}）。常见原因：\n` +
-      `① 域名无法解析或已失效 —— 请在浏览器地址栏直接打开 ${baseUrl}/models 看能否访问；\n` +
-      `② 该服务不允许浏览器跨域访问（CORS）—— 换支持 CORS 的地址，或改用服务端代理；\n` +
-      `③ 地址拼写有误（比如少了 /v1）。\n` +
-      `原始错误：${msg}`
-    );
+    return `网络请求失败，请检查网络连接后重试。\n原始错误：${msg}`;
   }
   return `请求失败：${msg}`;
 }
 
 export default function Home() {
-  const [adminConfig, setAdminConfig] = useState<AdminConfig | null>(null);
-  const [configLoaded, setConfigLoaded] = useState(false);
+  const [stage, setStage] = useState<"loading" | "ready" | "error">("loading");
+  const [fatal, setFatal] = useState("");
 
-  // 普通用户手动填写的字段（仅在无管理员配置时用）
-  const [manualBaseUrl, setManualBaseUrl] = useState("https://api.openai.com/v1");
-  const [manualApiKey, setManualApiKey] = useState("");
-  const [models, setModels] = useState<string[]>([]);
+  const [me, setMe] = useState<Me | null>(null);
+  const [config, setConfig] = useState<PublicConfig | null>(null);
+  const [configError, setConfigError] = useState("");
+
   const [model, setModel] = useState("");
-  const [fetchingModels, setFetchingModels] = useState(false);
-  const [modelError, setModelError] = useState("");
-
   const [prompt, setPrompt] = useState("");
   const [negPrompt, setNegPrompt] = useState("");
   const [size, setSize] = useState("1024x1024");
@@ -55,284 +58,376 @@ export default function Home() {
   const [error, setError] = useState("");
   const [images, setImages] = useState<GeneratedImage[]>([]);
 
+  // 登录态校验 + 拉取公开配置
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(CONFIG_KEY);
-      if (raw) {
-        const cfg = JSON.parse(raw) as AdminConfig;
-        if (cfg.baseUrl && cfg.apiKey) {
-          setAdminConfig(cfg);
-          if (cfg.defaultModel) setModel(cfg.defaultModel);
+    let alive = true;
+
+    (async () => {
+      try {
+        const meRes = await fetch("/api/auth/me", { cache: "no-store" });
+
+        if (meRes.status === 401) {
+          window.location.href = "/login";
           return;
         }
+
+        const meData: (Partial<Me> & { error?: string }) = await meRes
+          .json()
+          .catch(() => ({}));
+
+        if (!meRes.ok) {
+          if (alive) {
+            setFatal(meData.error || `加载用户信息失败（HTTP ${meRes.status}）`);
+            setStage("error");
+          }
+          return;
+        }
+
+        if (!alive) return;
+        setMe(meData as Me);
+        setStage("ready");
+
+        const cfgRes = await fetch("/api/config", { cache: "no-store" });
+        const cfgData: (Partial<PublicConfig> & { error?: string }) =
+          await cfgRes.json().catch(() => ({}));
+
+        if (!alive) return;
+
+        if (!cfgRes.ok) {
+          setConfigError(cfgData.error || `加载配置失败（HTTP ${cfgRes.status}）`);
+          setConfig({
+            configured: false,
+            allowedModels: [],
+            allowModelSelect: false,
+            defaultModel: "",
+          });
+          return;
+        }
+
+        const cfg: PublicConfig = {
+          configured: cfgData.configured === true,
+          allowedModels: Array.isArray(cfgData.allowedModels)
+            ? cfgData.allowedModels.filter(
+                (m): m is string => typeof m === "string"
+              )
+            : [],
+          allowModelSelect: cfgData.allowModelSelect === true,
+          defaultModel:
+            typeof cfgData.defaultModel === "string" ? cfgData.defaultModel : "",
+        };
+        setConfig(cfg);
+        setModel(cfg.defaultModel || cfg.allowedModels[0] || "");
+      } catch (e) {
+        if (alive) {
+          setFatal(describeFetchError(e));
+          setStage("error");
+        }
       }
-    } catch {
-      // ignore
-    } finally {
-      setConfigLoaded(true);
-    }
+    })();
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  // 确定实际使用的 baseUrl / apiKey
-  const activeBaseUrl = adminConfig ? adminConfig.baseUrl : manualBaseUrl;
-  const activeApiKey = adminConfig ? adminConfig.apiKey : manualApiKey;
-
-  const fetchModels = useCallback(async () => {
-    setFetchingModels(true);
-    setModelError("");
-    setModels([]);
-    setModel("");
+  const handleLogout = useCallback(async () => {
     try {
-      const url = activeBaseUrl.replace(/\/$/, "") + "/models";
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${activeApiKey}` },
-      });
-      if (!res.ok) {
-        const text = await res.text();
-        setModelError(`${res.status}: ${text.slice(0, 200)}`);
-        return;
-      }
-      const data = await res.json();
-      const list: { id: string }[] = Array.isArray(data) ? data : (data.data ?? []);
-      const ids = list.map((m: { id: string }) => m.id).filter(Boolean);
-      if (ids.length === 0) {
-        setModelError("返回的模型列表为空");
-        return;
-      }
-      setModels(ids);
-      setModel(ids[0]);
-    } catch (e) {
-      setModelError(describeFetchError(e, activeBaseUrl));
-    } finally {
-      setFetchingModels(false);
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // 即使失败也回登录页
     }
-  }, [activeBaseUrl, activeApiKey]);
+    window.location.href = "/login";
+  }, []);
 
   const handleGenerate = useCallback(async () => {
-    if (!prompt.trim()) { setError("请输入提示词"); return; }
-    if (!model) { setError("请先获取并选择模型"); return; }
+    if (loading) return;
+
+    if (!prompt.trim()) {
+      setError("请输入提示词");
+      return;
+    }
+
     setLoading(true);
     setError("");
     setImages([]);
-    try {
-      const url = activeBaseUrl.replace(/\/$/, "") + "/images/generations";
-      const body: Record<string, unknown> = { model, prompt, n, size };
-      if (negPrompt.trim()) body.negative_prompt = negPrompt.trim();
-      if (steps) body.steps = Number(steps);
 
-      const res = await fetch(url, {
+    try {
+      const res = await fetch("/api/generate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${activeApiKey}`,
-        },
-        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          negative_prompt: negPrompt.trim(),
+          size,
+          n: me?.isAdmin ? n : 1,
+          steps: steps ? Number(steps) : undefined,
+          model: model || undefined,
+        }),
       });
 
+      const data: {
+        images?: GeneratedImage[];
+        quota?: Quota;
+        error?: string;
+      } = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const text = await res.text();
-        setError(`API 错误 ${res.status}: ${text.slice(0, 400)}`);
+        if (data.quota) {
+          setMe((prev) => (prev ? { ...prev, quota: data.quota as Quota } : prev));
+        }
+        setError(data.error || `请求失败（HTTP ${res.status}）`);
         return;
       }
 
-      const data = await res.json();
-      const imgs: GeneratedImage[] = Array.isArray(data.data) ? data.data : [];
+      const imgs = Array.isArray(data.images) ? data.images : [];
       if (imgs.length === 0) {
-        setError("API 返回成功但没有图片数据，请检查响应格式");
+        setError("API 返回成功但没有图片数据，请稍后重试");
         return;
       }
+
       setImages(imgs);
+      if (data.quota) {
+        setMe((prev) => (prev ? { ...prev, quota: data.quota as Quota } : prev));
+      }
     } catch (e) {
-      setError(`请求失败：${String(e)}`);
+      setError(describeFetchError(e));
     } finally {
       setLoading(false);
     }
-  }, [activeBaseUrl, activeApiKey, model, prompt, negPrompt, size, n, steps]);
+  }, [loading, prompt, negPrompt, size, n, steps, model, me?.isAdmin]);
 
-  if (!configLoaded) {
-    return <main style={{ minHeight: "100vh" }} />;
+  if (stage === "loading") {
+    return (
+      <div className="center-screen">
+        <div className="spinner" />
+      </div>
+    );
   }
 
-  // 管理员已配置时，可用模型列表
-  const adminModelList = adminConfig?.allowedModels ?? [];
-  const showAdminModelSelect = !!adminConfig && adminConfig.allowModelSelect && adminModelList.length > 0;
+  if (stage === "error" || !me) {
+    return (
+      <div className="center-screen">
+        <div style={{ width: "100%", maxWidth: "420px" }}>
+          <div className="glass-card">
+            <div className="form-row">
+              <div className="error-box">{fatal || "加载失败"}</div>
+              <button className="btn-primary" onClick={() => window.location.reload()}>
+                重试
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const quota = me.quota ?? { used: 0, limit: null, remaining: null };
+  const isAdmin = me.isAdmin === true || me.role === "admin";
+
+  const allowedModels = config?.allowedModels ?? [];
+  const canSelectModel =
+    config?.allowModelSelect === true && allowedModels.length > 0;
+  const modelText =
+    config === null
+      ? "加载中…"
+      : config.defaultModel || allowedModels[0] || "管理员未设置模型";
 
   return (
-    <main style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
-      <div style={{ width: "100%", maxWidth: "520px" }}>
-        <h1 className="title">AI 图片生成器</h1>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">AI 图片生成器</div>
+        <div className="topbar-right">
+          <span className="user-email" title={me.email}>
+            {me.email}
+          </span>
+          {isAdmin ? (
+            <span className="badge badge-admin">管理员 · 不限次数</span>
+          ) : (
+            <span className="badge badge-user">
+              今日剩余 {quota.remaining ?? 0}/{quota.limit ?? 0}
+            </span>
+          )}
+          <button className="btn-sm" onClick={handleLogout}>
+            退出
+          </button>
+        </div>
+      </header>
 
-        <div className="glass-card">
-          <div className="form-row">
-
-            {/* 仅无管理员配置时显示 API 表单 */}
-            {!adminConfig && (
-              <>
-                <div>
-                  <label className="label">API 地址</label>
-                  <input
-                    className="field"
-                    placeholder="https://api.openai.com/v1"
-                    value={manualBaseUrl}
-                    onChange={(e) => setManualBaseUrl(e.target.value)}
-                  />
+      <main className="page-body">
+        <div style={{ width: "100%", maxWidth: "520px" }}>
+          <div className="glass-card">
+            <div className="form-row">
+              {/* 模型 */}
+              <div>
+                <div className="model-header">
+                  <label className="label">选择模型</label>
                 </div>
 
-                <div>
-                  <label className="label">API Key</label>
-                  <input
+                {canSelectModel ? (
+                  <select
                     className="field"
-                    type="password"
-                    placeholder="sk-..."
-                    value={manualApiKey}
-                    onChange={(e) => setManualApiKey(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
-
-            {/* 模型选择 */}
-            <div>
-              <div className="model-header">
-                <label className="label">选择模型</label>
-                {/* 管理员配置了固定模型且不允许自选 → 不显示获取按钮 */}
-                {(!adminConfig || adminConfig.allowModelSelect) && (
-                  <button
-                    className="btn-sm"
-                    onClick={fetchModels}
-                    disabled={fetchingModels || !activeBaseUrl || !activeApiKey}
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
                   >
-                    {fetchingModels ? "获取中…" : "获取模型列表"}
-                  </button>
-                )}
-              </div>
-              {modelError && <p className="model-error">{modelError}</p>}
-
-              {/* 管理员配置了白名单且允许自选 */}
-              {showAdminModelSelect && (
-                <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
-                  {adminModelList.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              )}
-
-              {/* 管理员配置了固定模型，不允许自选 */}
-              {adminConfig && !adminConfig.allowModelSelect && (
-                <input className="field" value={adminConfig.defaultModel} readOnly style={{ opacity: 0.7 }} />
-              )}
-
-              {/* 无管理员配置时，用获取到的列表或手动输入 */}
-              {!adminConfig && (
-                models.length > 0 ? (
-                  <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
-                    {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                    {allowedModels.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
                   </select>
                 ) : (
                   <input
                     className="field"
-                    placeholder="或直接手动输入模型名"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
+                    value={config === null ? "加载中…" : modelText}
+                    readOnly
+                    style={{ opacity: 0.7 }}
                   />
-                )
+                )}
+              </div>
+
+              {/* 提示词 */}
+              <div>
+                <label className="label">提示词</label>
+                <textarea
+                  className="field"
+                  style={{ resize: "none", height: "96px" }}
+                  placeholder="描述你想生成的图片内容…"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+              </div>
+
+              {/* 负向提示词 */}
+              <div>
+                <label className="label">负向提示词（选填）</label>
+                <input
+                  className="field"
+                  placeholder="不希望出现的内容…"
+                  value={negPrompt}
+                  onChange={(e) => setNegPrompt(e.target.value)}
+                />
+              </div>
+
+              {/* 尺寸 / 数量 / Steps */}
+              <div className="form-row-3">
+                <div>
+                  <label className="label" style={{ fontSize: "12px" }}>
+                    尺寸
+                  </label>
+                  <select
+                    className="field"
+                    style={{ padding: "10px 12px", fontSize: "13px" }}
+                    value={size}
+                    onChange={(e) => setSize(e.target.value)}
+                  >
+                    {SIZES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="label" style={{ fontSize: "12px" }}>
+                    数量
+                  </label>
+                  <input
+                    className="field"
+                    style={{ padding: "10px 12px", fontSize: "13px" }}
+                    type="number"
+                    min={1}
+                    max={isAdmin ? 4 : 1}
+                    readOnly={!isAdmin}
+                    value={isAdmin ? n : 1}
+                    onChange={(e) => setN(Number(e.target.value) || 1)}
+                  />
+                </div>
+                <div>
+                  <label className="label" style={{ fontSize: "12px" }}>
+                    Steps
+                  </label>
+                  <input
+                    className="field"
+                    style={{ padding: "10px 12px", fontSize: "13px" }}
+                    type="number"
+                    min={1}
+                    placeholder="默认"
+                    value={steps}
+                    onChange={(e) => setSteps(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* 未配置提示 */}
+              {config !== null && !config.configured && (
+                <div className="notice-bar">
+                  后台尚未配置生图 API，请联系管理员
+                </div>
+              )}
+              {configError && <div className="error-box">{configError}</div>}
+
+              {/* 错误提示 */}
+              {error && <div className="error-box">{error}</div>}
+
+              {/* 生成按钮 */}
+              <button
+                className="btn-primary"
+                onClick={handleGenerate}
+                disabled={loading || !config?.configured || !model}
+              >
+                {loading ? "生成中…" : "✨ 生成图片"}
+              </button>
+
+              {!isAdmin && (
+                <p className="hint">
+                  今日已生成 {quota.used ?? 0} 次，剩余 {quota.remaining ?? 0}/
+                  {quota.limit ?? 0} 次
+                </p>
               )}
             </div>
-
-            {/* 提示词 */}
-            <div>
-              <label className="label">提示词</label>
-              <textarea
-                className="field"
-                style={{ resize: "none", height: "96px" }}
-                placeholder="描述你想生成的图片内容…"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-            </div>
-
-            {/* 负向提示词 */}
-            <div>
-              <label className="label">负向提示词（选填）</label>
-              <input
-                className="field"
-                placeholder="不希望出现的内容…"
-                value={negPrompt}
-                onChange={(e) => setNegPrompt(e.target.value)}
-              />
-            </div>
-
-            {/* 尺寸 / 数量 / Steps */}
-            <div className="form-row-3">
-              <div>
-                <label className="label" style={{ fontSize: "12px" }}>尺寸</label>
-                <select className="field" style={{ padding: "10px 12px", fontSize: "13px" }} value={size} onChange={(e) => setSize(e.target.value)}>
-                  {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="label" style={{ fontSize: "12px" }}>数量</label>
-                <input
-                  className="field"
-                  style={{ padding: "10px 12px", fontSize: "13px" }}
-                  type="number"
-                  min={1} max={4}
-                  value={n}
-                  onChange={(e) => setN(Number(e.target.value))}
-                />
-              </div>
-              <div>
-                <label className="label" style={{ fontSize: "12px" }}>Steps</label>
-                <input
-                  className="field"
-                  style={{ padding: "10px 12px", fontSize: "13px" }}
-                  type="number"
-                  min={1}
-                  placeholder="默认"
-                  value={steps}
-                  onChange={(e) => setSteps(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* 错误提示 */}
-            {error && <div className="error-box">{error}</div>}
-
-            {/* 生成按钮 */}
-            <button className="btn-primary" onClick={handleGenerate} disabled={loading}>
-              {loading ? "生成中…" : "✨ 生成图片"}
-            </button>
-
           </div>
+
+          {/* 加载中 */}
+          {loading && (
+            <div className="loading-card">
+              <div className="spinner" />
+              <p className="loading-text">正在生成，请稍候…</p>
+            </div>
+          )}
+
+          {/* 结果 */}
+          {images.length > 0 && (
+            <div className="results-list">
+              {images.map((img, i) => {
+                const src =
+                  img.url ??
+                  (img.b64_json ? `data:image/png;base64,${img.b64_json}` : null);
+                if (!src) return null;
+                return (
+                  <div key={i} className="result-card">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt={`生成图 ${i + 1}`} className="gen-img" />
+                    <a
+                      href={src}
+                      download={`generated-${i + 1}.png`}
+                      className="download-link"
+                    >
+                      ↓ 下载图片{images.length > 1 ? ` ${i + 1}` : ""}
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
+      </main>
 
-        {/* 加载中 */}
-        {loading && (
-          <div className="loading-card">
-            <div className="spinner" />
-            <p className="loading-text">正在生成，请稍候…</p>
-          </div>
-        )}
-
-        {/* 结果 */}
-        {images.length > 0 && (
-          <div className="results-list">
-            {images.map((img, i) => {
-              const src = img.url ?? (img.b64_json ? `data:image/png;base64,${img.b64_json}` : null);
-              if (!src) return null;
-              return (
-                <div key={i} className="result-card">
-                  <img src={src} alt={`生成图 ${i + 1}`} className="gen-img" />
-                  <a href={src} download={`generated-${i + 1}.png`} className="download-link">
-                    ↓ 下载图片{images.length > 1 ? ` ${i + 1}` : ""}
-                  </a>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 后台入口：右下角小图标，不显眼 */}
-      <a href="/admin" className="admin-gear" title="后台管理">⚙</a>
-    </main>
+      {/* 后台入口：仅管理员可见 */}
+      {isAdmin && (
+        <a href="/admin" className="admin-gear" title="后台管理">
+          ⚙
+        </a>
+      )}
+    </div>
   );
 }

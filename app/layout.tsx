@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "AI 图片生成器",
-  description: "填入 API 地址和 Key，选择模型，输入提示词即可生成图片",
+  description: "使用 @loc.cc 账号登录，选择模型并用提示词生成图片。",
 };
 
 const css = `
@@ -154,6 +154,99 @@ body {
 }
 .admin-gear:hover { color: rgba(255,255,255,0.7); }
 .divider { border: none; border-top: 1px solid rgba(255,255,255,0.12); margin: 8px 0; }
+
+/* ---- 登录 / 顶栏 / 徽章 / 用户表（登录系统新增） ---- */
+.center-screen {
+  min-height: 100vh; display: flex;
+  align-items: center; justify-content: center; padding: 24px;
+}
+.app-shell { min-height: 100vh; padding: 20px 16px 72px; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; width: 100%; max-width: 720px; margin: 0 auto 24px;
+  flex-wrap: wrap;
+}
+.topbar-spacer { width: 48px; }
+.brand {
+  font-size: 18px; font-weight: 800; color: #fff;
+  letter-spacing: -0.2px; text-shadow: 0 2px 12px rgba(0,0,0,0.2);
+}
+.topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar-link {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.85);
+  text-decoration: none;
+}
+.topbar-link:hover { color: #fff; text-decoration: underline; }
+.user-email {
+  font-size: 12px; color: rgba(255,255,255,0.78);
+  max-width: 170px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  font-size: 12px; font-weight: 700; padding: 4px 10px;
+  border-radius: 999px; white-space: nowrap;
+}
+.badge-admin {
+  background: rgba(250,204,21,0.22);
+  border: 1px solid rgba(253,224,71,0.6);
+  color: #fde68a;
+}
+.badge-user {
+  background: rgba(255,255,255,0.18);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: rgba(255,255,255,0.92);
+}
+.page-body { display: flex; justify-content: center; }
+.tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+.tab {
+  flex: 1; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.22);
+  color: rgba(255,255,255,0.75); font-size: 14px; font-weight: 700;
+  transition: background 0.2s, color 0.2s;
+}
+.tab:hover { background: rgba(255,255,255,0.2); }
+.tab.active { background: #fff; color: #6d28d9; border-color: #fff; }
+.hint {
+  font-size: 12px; color: rgba(255,255,255,0.65);
+  text-align: center; line-height: 1.6; margin: 0;
+}
+.pw-hint {
+  font-size: 12px; color: rgba(255,255,255,0.55);
+  margin: 4px 0 0; line-height: 1.5;
+}
+.notice-bar {
+  background: rgba(250,204,21,0.22);
+  border: 1px solid rgba(253,224,71,0.5);
+  border-radius: 12px; padding: 10px 16px;
+  color: #fef3c7; font-size: 13px; text-align: center;
+}
+.empty-text { font-size: 13px; color: rgba(255,255,255,0.6); margin: 0; }
+.user-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.user-table th {
+  text-align: left; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.06em; color: rgba(255,255,255,0.55);
+  padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.15);
+  font-weight: 700;
+}
+.user-table td {
+  padding: 8px; color: rgba(255,255,255,0.88);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  word-break: break-all; vertical-align: top;
+}
+.user-table tr:last-child td { border-bottom: none; }
+.role-chip {
+  font-size: 11px; font-weight: 700; padding: 2px 8px;
+  border-radius: 999px; white-space: nowrap;
+}
+.role-admin {
+  background: rgba(250,204,21,0.22); color: #fde68a;
+  border: 1px solid rgba(253,224,71,0.5);
+}
+.role-user {
+  background: rgba(255,255,255,0.16); color: rgba(255,255,255,0.85);
+  border: 1px solid rgba(255,255,255,0.25);
+}
 `;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
