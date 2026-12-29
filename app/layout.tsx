@@ -100,6 +100,59 @@ body {
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.22); border-radius: 24px; padding: 12px;
 }
+.admin-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px;
+}
+.admin-title { font-size: 22px; font-weight: 800; color: #fff; }
+.section-title {
+  font-size: 13px; font-weight: 700;
+  color: rgba(255,255,255,0.6); text-transform: uppercase;
+  letter-spacing: 0.08em; margin-bottom: 16px; margin-top: 8px;
+}
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 0;
+}
+.toggle-label { font-size: 14px; color: rgba(255,255,255,0.88); }
+.toggle {
+  position: relative; width: 44px; height: 24px;
+  background: rgba(255,255,255,0.2); border-radius: 12px;
+  cursor: pointer; transition: background 0.2s; border: none; padding: 0;
+}
+.toggle.on { background: #2563eb; }
+.toggle::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 18px; height: 18px; background: #fff; border-radius: 50%;
+  transition: transform 0.2s;
+}
+.toggle.on::after { transform: translateX(20px); }
+.success-bar {
+  background: rgba(34,197,94,0.3); border: 1px solid rgba(134,239,172,0.5);
+  border-radius: 12px; padding: 10px 16px;
+  color: #bbf7d0; font-size: 13px; text-align: center;
+}
+.model-check-list {
+  display: flex; flex-direction: column; gap: 8px; max-height: 200px;
+  overflow-y: auto; padding: 4px 0;
+}
+.model-check-item {
+  display: flex; align-items: center; gap: 10px;
+  color: rgba(255,255,255,0.88); font-size: 14px; cursor: pointer;
+}
+.pw-input-wrap { position: relative; }
+.pw-toggle {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; color: rgba(255,255,255,0.6);
+  cursor: pointer; font-size: 13px;
+}
+.admin-gear {
+  position: fixed; bottom: 20px; right: 20px;
+  color: rgba(255,255,255,0.35); font-size: 20px;
+  text-decoration: none; transition: color 0.2s; line-height: 1;
+}
+.admin-gear:hover { color: rgba(255,255,255,0.7); }
+.divider { border: none; border-top: 1px solid rgba(255,255,255,0.12); margin: 8px 0; }
 `;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
